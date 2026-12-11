@@ -2,7 +2,7 @@
   {
     "id": "aesthetic",
     "name": "Aesthetic",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/aesthetic/ic_cate_aesthetic.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_aesthetic.webp",
     "items": [
       {
         "id": "aesthetic_8",
@@ -168,7 +168,7 @@
   {
     "id": "animal",
     "name": "Animal",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/animal/ic_cate_animal.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_animal.webp",
     "items": [
       {
         "id": "animal_1",
@@ -318,7 +318,7 @@
   {
     "id": "anime",
     "name": "Anime",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/anime/ic_cate_anime.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_anime.webp",
     "items": [
       {
         "id": "anime_131",
@@ -434,7 +434,7 @@
   {
     "id": "black",
     "name": "Black",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/black/ic_cate_black.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_black.webp",
     "items": [
       {
         "id": "black_26",
@@ -571,7 +571,7 @@
   {
     "id": "blue",
     "name": "Blue",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/blue/ic_cate_blue.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_blue.webp",
     "items": [
       {
         "id": "blue_36",
@@ -708,7 +708,7 @@
   {
     "id": "car",
     "name": "Car",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/car/ic_cate_car.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_car.webp",
     "items": [
       {
         "id": "car_245",
@@ -835,7 +835,7 @@
   {
     "id": "cool",
     "name": "Cool",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/cool/ic_cate_cool.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_cool.webp",
     "items": [
       {
         "id": "cool_96",
@@ -1166,7 +1166,7 @@
   {
     "id": "cute",
     "name": "Cute",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/cute/ic_cate_cute.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_cute.webp",
     "items": [
       {
         "id": "cute_150",
@@ -1525,7 +1525,7 @@
   {
     "id": "dark",
     "name": "Dark",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/dark/ic_cate_dark.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_dark.webp",
     "items": [
       {
         "id": "dark_280",
@@ -1712,7 +1712,7 @@
   {
     "id": "flower",
     "name": "Flower",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/flower/ic_cate_flower.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_flower.webp",
     "items": [
       {
         "id": "flower_134",
@@ -1914,7 +1914,7 @@
   {
     "id": "football",
     "name": "Football",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/football/ic_cate_football.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_football.webp",
     "items": [
       {
         "id": "football_149",
@@ -2242,7 +2242,7 @@
   {
     "id": "glass",
     "name": "Glass",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/glass/ic_cate_glass.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_glass.webp",
     "items": [
       {
         "id": "glass_66",
@@ -2444,7 +2444,7 @@
   {
     "id": "green",
     "name": "Green",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/green/ic_cate_green.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_green.webp",
     "items": [
       {
         "id": "green_46",
@@ -2581,7 +2581,7 @@
   {
     "id": "halloween",
     "name": "Halloween",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/halloween/ic_cate_halloween.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_halloween.webp",
     "items": [
       {
         "id": "halloween_215",
@@ -2653,7 +2653,7 @@
   {
     "id": "holiday",
     "name": "Holiday",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/holiday/ic_cate_holiday.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_holiday.webp",
     "items": [
       {
         "id": "holiday_182",
@@ -2748,7 +2748,7 @@
   {
     "id": "kpop",
     "name": "Kpop",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/kpop/ic_cate_kpop.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_kpop.webp",
     "items": [
       {
         "id": "kpop_197",
@@ -3008,7 +3008,7 @@
   {
     "id": "love",
     "name": "Love",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/love/ic_cate_love.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_love.webp",
     "items": [
       {
         "id": "love_106",
@@ -3210,7 +3210,7 @@
   {
     "id": "movie",
     "name": "Movie",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/movie/ic_cate_movie.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_movie.webp",
     "items": [
       {
         "id": "movie_161",
@@ -3296,7 +3296,7 @@
   {
     "id": "nature",
     "name": "Nature",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/nature/ic_cate_nature.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_nature.webp",
     "items": [
       {
         "id": "nature_265",
@@ -3423,7 +3423,7 @@
   {
     "id": "pastel",
     "name": "Pastel",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/pastel/ic_cate_pastel.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_pastel.webp",
     "items": [
       {
         "id": "pastel_255",
@@ -3550,7 +3550,7 @@
   {
     "id": "pink",
     "name": "Pink",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/pink/ic_cate_pink.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_pink.webp",
     "items": [
       {
         "id": "pink_12",
@@ -3687,7 +3687,7 @@
   {
     "id": "purple",
     "name": "Purple",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/purple/ic_cate_purple.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_purple.webp",
     "items": [
       {
         "id": "purple_295",
@@ -3802,7 +3802,7 @@
   {
     "id": "red",
     "name": "Red",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/red/ic_cate_red.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_red.webp",
     "items": [
       {
         "id": "red_56",
@@ -3939,7 +3939,7 @@
   {
     "id": "simple",
     "name": "Simple",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/simple/ic_cate_simple.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_simple.webp",
     "items": [
       {
         "id": "simple_121",
@@ -4076,7 +4076,7 @@
   {
     "id": "soft",
     "name": "Soft",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/soft/ic_cate_soft.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_soft.webp",
     "items": [
       {
         "id": "soft_81",
@@ -4278,7 +4278,7 @@
   {
     "id": "sport",
     "name": "Sport",
-    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/control/sport/ic_cate_sport.webp",
+    "icon": "https://cdn-storage.lutech.vn/app/orbit_control_center/category_common/ic_cate_sport.webp",
     "items": [
       {
         "id": "sport_224",
