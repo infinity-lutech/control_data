@@ -1,20 +1,44 @@
 #!/usr/bin/env python3
-"""Export Control Center sets from Figma into <out>/<subject>/<subject>_<stt>/ (layout of control/animal/animal_1).
+"""Control Center sets: export from Figma / update exported sets, and keep the 3 data files in sync.
 
-Only sets below the text "Link Animation" on page "Control Center" are used. Per set (stt N):
+Sets live in <out>/<subject>/<subject>_<stt>/ (banner.webp + data.zip). Only Figma sets below the text
+"Link Animation" on page "Control Center" are used.
+
+export (stt N, new sets only; stops if a folder already exists):
   infomationN -> "subject" text -> folder name
   banner_N    -> banner.webp @2x            bg_N  -> data/bg.webp @1x
   ic_on/ic_off (nearest) -> data/bg_ic_on/off.webp @2x
   "bg" 432x195 next to ic_1 (nearest) -> data/bg_focus.webp @2x
   items_N     -> remaining data/*.webp (see ITEMS)
   items_N > ic_focus_off > Text > TEXT fill -> labelColor of the "focus" tile
-Every PNG render is saved as lossless WebP; data/control_center_config.json is built from CONFIG.
-The 10 .pag in <anim>/<stt>/ (see PAGS) are copied flat into data/, then data/ is zipped to data.zip.
-Each finished set is merged into <out>/data.json, data_cdn.json, data_github.json (keyword from infomationN "keyword": "a,b,c").
+  Every PNG render is saved as lossless WebP; data/control_center_config.json is built from CONFIG.
+  The 10 .pag in <anim>/<stt>/ (see PAGS) are copied flat into data/, then data/ is zipped to data.zip.
+
+update (sets already on disk):
+  items_N > ic_focus_off > Text > TEXT fill -> labelColor of id "focus" in data.zip/control_center_config.json
+  infomationN "keyword": "a,b,c"            -> keyword ["a", "b", "c"]
+
+Data files: every finished set is merged into <out>/data.json (relative paths, source of truth), then
+data_cdn.json and data_github.json are rebuilt from it with absolute URLs (see URL_BASES).
+A category keeps the icon it already has; a new category gets category_common/ic_cate_<id>.webp if that file
+exists, else "icon": "" (reported at the end).
+
+token: checks that FIGMA_TOKEN can read the Figma file (scope file_content:read), prints the source + Figma's error.
+
+icon (new category): Figma component set "category control center" (ICON_SET_ID), variant "Property 1=<Name>"
+  -> category_common/ic_cate_<id>.webp @3x (60x60), lossless WebP. --list shows every variant + which file exists.
+
+anim: checks "Animation Control Center/" after it was re-downloaded: one <stt>/ folder per set (not nested one level
+  deeper by the Drive zip), and the 10 .pag of PAGS in each checked stt (all, or --only).
 
 Usage:
-  python export_figma_cc.py --only 2 [--out DIR] [--anim DIR] [--dry-run]
-Token: set env FIGMA_TOKEN.
+  python cc_data.py token
+  python cc_data.py anim [--only 300-310] [--anim DIR]
+  python cc_data.py icon --list
+  python cc_data.py icon <id> [--variant NAME] [--force]
+  python cc_data.py export --only 2 [--out DIR] [--anim DIR] [--workers N] [--dry-run]
+  python cc_data.py update [--only 1,5-10] [--out DIR] [--dry-run]
+Token: FIGMA_TOKEN in .env (gitignored). The FIGMA_TOKEN environment variable is only a fallback when .env has none.
 """
 import argparse
 import copy
@@ -28,18 +52,27 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from PIL import Image
 
-FIGMA_TOKEN = ""  # set FIGMA_TOKEN in .env (gitignored) or env
-_env = Path(__file__).resolve().parent.parent / ".env"
-if _env.exists():
-    for _l in _env.read_text(encoding="utf-8").splitlines():
-        _k, _, _v = _l.partition("=")
-        if _k.strip() == "FIGMA_TOKEN" and _v.strip():
-            FIGMA_TOKEN = _v.strip().strip('"')
+ROOT = Path(__file__).resolve().parent.parent
+ENV_FILE = ROOT / ".env"
+
+
+def load_token():
+    """-> (token, source). .env wins so a stale FIGMA_TOKEN environment variable can't shadow a new token."""
+    if ENV_FILE.exists():
+        for line in ENV_FILE.read_text(encoding="utf-8-sig").splitlines():
+            k, _, v = line.partition("=")
+            if k.strip() == "FIGMA_TOKEN" and v.strip():
+                return v.strip().strip('"'), ".env"
+    if os.environ.get("FIGMA_TOKEN"):
+        return os.environ["FIGMA_TOKEN"], "biến môi trường FIGMA_TOKEN"
+    return "", None
+
 
 FILE_KEY = "2OD8WoqtHsqDLi3QqnIcmC"
 PAGE_ID = "49:582"
@@ -47,9 +80,14 @@ ANCHOR_TEXT = "Link Animation"
 MAX_PAIR_DISTANCE = 3000  # px on canvas; rows are ~2600px apart
 TEXT_COLOR = "#CCFFFFFF"
 PRICE = 100  # data.json item price
-# data file -> URL prefix of its icon/previewUrl/resourceUrl (same layout, different host)
-DATA_FILES = {
-    "data.json": "",
+CONFIG_NAME = "control_center_config.json"
+DATA_JSON = "data.json"
+CATEGORY_ICON_DIR = "category_common"  # sibling of <out>, shared by every category
+ICON_SET_ID = "139:1861"  # component set "category control center" (page UI), variants 20x20
+ICON_SCALE = 3  # -> 60x60 like the existing category_common icons
+ICON_VARIANT_PREFIX = "Property 1="
+# derived data file -> URL prefix of its icon/previewUrl/resourceUrl (same layout as data.json, different host)
+URL_BASES = {
     "data_cdn.json": "https://cdn-storage.lutech.vn/app/orbit_control_center/",
     "data_github.json": "https://raw.githubusercontent.com/infinity-lutech/control_data/main/",
 }
@@ -140,13 +178,13 @@ CONFIG = {
         _item("setting", "ic_setting.webp", row=6, col=0),
     ],
 }
-EXPECTED_DATA = {f"{v[2]}.webp" for v in ITEMS.values()} | {
-    "bg.webp", "bg_ic_on.webp", "bg_ic_off.webp", "bg_focus.webp", "control_center_config.json"}
 
 
 class FatalError(Exception):
     pass
 
+
+# ---------- Figma ----------
 
 def http_get(url, headers=None, retries=6):
     for attempt in range(retries):
@@ -254,6 +292,15 @@ def discover_sets(page, wanted):
     return sets, errors
 
 
+def read_figma_sets(figma, wanted):
+    """-> (sets, details, errors): sets found below the anchor + their info/items nodes at depth 4."""
+    print("Đọc page...", flush=True)
+    page = figma.nodes([PAGE_ID], depth=1)[PAGE_ID]
+    sets, errors = discover_sets(page, wanted)
+    details = figma.nodes([p[k]["id"] for p in sets.values() for k in ("info", "items")], depth=4)
+    return sets, details, errors
+
+
 def text_of(node):
     return (node.get("characters") or "") + "\n".join(text_of(c) for c in node.get("children", []))
 
@@ -300,17 +347,30 @@ def read_info(info):
     return s[1].split(",")[0].strip(), keywords  # "Love, Heart" -> "Love"
 
 
-def build_data_json(path, plan, prefix=""):
-    """Merge plan {stt: {folder, subject, keywords}} into the existing data file content (URLs start with prefix)."""
+# ---------- data files ----------
+
+def icon_file_name(cate_id):
+    return f"ic_cate_{cate_id.replace('-', '_')}.webp"
+
+
+def category_icon(out, cate_id):
+    """-> category_common/ic_cate_<id>.webp relative to the repo root, or "" if the file is missing."""
+    icon = out.parent / CATEGORY_ICON_DIR / icon_file_name(cate_id)
+    return f"{CATEGORY_ICON_DIR}/{icon.name}" if icon.is_file() else ""
+
+
+def merge_data(out, plan):
+    """Merge plan {stt: {folder, subject, keywords}} into <out>/data.json content -> list of categories."""
+    path = out / DATA_JSON
     old = path.read_text(encoding="utf-8").strip() if path.exists() else ""
     cats = {c["id"]: c for c in json.loads(old or "[]")}
     for p in plan.values():
         cate_dir, name = p["folder"].parent, p["folder"].name
-        rel = f"{prefix}{path.parent.name}/{cate_dir.name}"
-        icon = next(cate_dir.glob("ic_cate_*"), None)
+        rel = f"{out.name}/{cate_dir.name}"
         cat = cats.setdefault(cate_dir.name, {"id": cate_dir.name, "name": "", "icon": "", "items": []})
         cat["name"] = p["subject"]
-        cat["icon"] = f"{rel}/{icon.name}" if icon else ""
+        if not cat["icon"]:  # never overwrite an icon already set (moved/renamed by hand)
+            cat["icon"] = category_icon(out, cate_dir.name)
         cat["items"] = [i for i in cat["items"] if i["id"] != name] + [{
             "id": name,
             "price": PRICE,
@@ -320,9 +380,40 @@ def build_data_json(path, plan, prefix=""):
         }]
     for cat in cats.values():
         cat["items"].sort(key=lambda i: int(i["id"].rsplit("_", 1)[1]))
-    data = sorted(cats.values(), key=lambda c: c["name"].casefold())
-    return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    return sorted(cats.values(), key=lambda c: c["name"].casefold())
 
+
+def with_base(data, base):
+    url = lambda p: base + p if p else ""  # empty icon stays ""
+    return [{**c, "icon": url(c["icon"]),
+             "items": [{**i, "previewUrl": url(i["previewUrl"]), "resourceUrl": url(i["resourceUrl"])}
+                       for i in c["items"]]}
+            for c in data]
+
+
+def write_data_files(out, plan):
+    """Merge plan into data.json and rebuild every URL_BASES file from it, so the 3 files never drift."""
+    data = merge_data(out, plan)
+    for name, content in {DATA_JSON: data, **{n: with_base(data, b) for n, b in URL_BASES.items()}}.items():
+        (out / name).write_text(json.dumps(content, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return data
+
+
+def warn_missing_icons(data):
+    missing = [c["id"] for c in data if not c["icon"]]
+    if missing:
+        print(f"Category chưa có icon (thêm {CATEGORY_ICON_DIR}/ic_cate_<id>.webp rồi chạy lại update "
+              f"--only <1 stt của category đó>): {', '.join(missing)}")
+
+
+def report(folders, errors, done, pending):
+    print("\nstt | folder | kết quả")
+    for stt in sorted(set(folders) | set(errors)):
+        result = "OK" if stt in done else f"lỗi: {errors[stt]}" if stt in errors else pending
+        print(f"{stt} | {folders.get(stt, '-')} | {result}")
+
+
+# ---------- export ----------
 
 def resolve_assets(info, items, layer_as=None):
     """-> (subject, keywords, [(node_id, scale, relative dest)]); raises ValueError on a broken set."""
@@ -393,7 +484,7 @@ def export_set(figma, folder, jobs, pag_dir, workers, label_color):
 
         with ThreadPoolExecutor(workers) as pool:
             list(pool.map(save, jobs))
-        (tmp / "data" / "control_center_config.json").write_text(build_config(folder.name, label_color), encoding="utf-8")
+        (tmp / "data" / CONFIG_NAME).write_text(build_config(folder.name, label_color), encoding="utf-8")
         for rel in PAGS:
             shutil.copyfile(pag_dir / rel, tmp / "data" / Path(rel).name)
         # Entries at the zip root: the app unzips straight into themes/<id>/ and expects the config there
@@ -406,25 +497,11 @@ def export_set(figma, folder, jobs, pag_dir, workers, label_color):
     return None
 
 
-def main():
-    here = Path(__file__).resolve().parent
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", default=str(here.parent / "control"))
-    ap.add_argument("--anim", default=str(here.parent / "Animation Control Center"), help="chứa <stt>/ic_*/*.pag")
-    ap.add_argument("--only", help="stt, ví dụ 2 hoặc 1,5-10")
-    ap.add_argument("--dry-run", action="store_true", help="chỉ in kết quả ghép bộ, không tải ảnh")
-    ap.add_argument("--workers", type=int, default=16)
-    args = ap.parse_args()
-
-    token = os.environ.get("FIGMA_TOKEN") or FIGMA_TOKEN
-    figma, out, anim = Figma(token), Path(args.out), Path(args.anim)
+def cmd_export(args):
+    figma, out, anim = Figma(args.token), Path(args.out), Path(args.anim)
     wanted = parse_only(args.only) if args.only else set()
+    sets, details, errors = read_figma_sets(figma, wanted)
 
-    print("Đọc page...", flush=True)
-    page = figma.nodes([PAGE_ID], depth=1)[PAGE_ID]
-    sets, errors = discover_sets(page, wanted)
-
-    details = figma.nodes([p[k]["id"] for p in sets.values() for k in ("info", "items")], depth=4)
     plan = {}  # stt -> (folder, jobs, meta)
     for stt, p in sets.items():
         try:
@@ -448,40 +525,234 @@ def main():
               f"ic_off {p['ic_off']['id']} bg_focus {p['focus']['id']} ({len(jobs)} ảnh) "
               f"| labelColor {color} | {len(keywords)} keyword")
 
+    folders = {stt: f.name for stt, (f, *_) in plan.items()}
     if wanted - set(plan) - set(errors):
         print(f"Không thấy items_N cho stt: {sorted(wanted - set(plan) - set(errors))}")
     if errors:
-        report(plan, errors, set(), "chưa chạy")
+        report(folders, errors, set(), "chưa chạy")
         sys.exit("Có bộ lỗi, dừng trước khi tải. Xử lý xong rồi chạy lại.")
     existing = [str(f) for f, *_ in plan.values() if f.exists()]
     if existing:
-        sys.exit("Folder đã tồn tại, dừng (không tải gì):\n  " + "\n  ".join(existing))
+        sys.exit("Folder đã tồn tại, dừng (không tải gì). Bộ đã có thì dùng lệnh update:\n  " + "\n  ".join(existing))
     if args.dry_run:
-        report(plan, errors, set(), "dry-run")
+        report(folders, errors, set(), "dry-run")
         return
 
-    done = set()
+    done, data = set(), None
     for stt in sorted(plan):
         folder, jobs, meta = plan[stt]
         err = export_set(figma, folder, jobs, anim / str(stt), args.workers, meta["color"])
         print(f"stt {stt}: {'lỗi' if err else 'OK'}", flush=True)
         if err:
             errors[stt] = err
-            report(plan, errors, done, "chưa chạy")
+            report(folders, errors, done, "chưa chạy")
+            if data:
+                warn_missing_icons(data)
             sys.exit("Dừng. Xử lý xong rồi chạy tiếp: --only " + ",".join(map(str, sorted(set(plan) - done))))
         # Merge right away so the data files keep every finished set even if a later one fails
-        for name, prefix in DATA_FILES.items():
-            (out / name).write_text(build_data_json(out / name, {stt: meta}, prefix), encoding="utf-8")
+        data = write_data_files(out, {stt: meta})
         done.add(stt)
-    report(plan, errors, done, "chưa chạy")
+    report(folders, errors, done, "chưa chạy")
+    if data:
+        warn_missing_icons(data)
 
 
-def report(plan, errors, done, pending):
-    print("\nstt | folder | kết quả")
-    for stt in sorted(set(plan) | set(errors)):
-        folder = plan[stt][0].name if stt in plan else "-"
-        result = "OK" if stt in done else f"lỗi: {errors[stt]}" if stt in errors else pending
-        print(f"{stt} | {folder} | {result}")
+# ---------- update ----------
+
+def disk_sets(out):
+    """-> {stt: folder} for every <out>/<cate>/<cate>_<stt>/data.zip."""
+    sets = {}
+    for zp in out.glob("*/*/data.zip"):
+        folder = zp.parent
+        m = re.fullmatch(rf"{re.escape(folder.parent.name)}_(\d+)", folder.name)
+        if m:
+            sets[int(m[1])] = folder
+    return sets
+
+
+def patched_config(zp, color):
+    """-> new config bytes, or None if labelColor is already `color`."""
+    with zipfile.ZipFile(zp) as z:
+        cfg = json.loads(z.read(CONFIG_NAME))
+    focus = [i for i in cfg["itemsStyle"] if i.get("id") == "focus"]
+    if len(focus) != 1:
+        raise ValueError(f'{len(focus)} item id="focus" trong {CONFIG_NAME}')
+    if focus[0].get("labelColor") == color:
+        return None
+    focus[0]["labelColor"] = color
+    return (json.dumps(cfg, indent=4, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def rewrite_zip(zp, config_bytes):
+    tmp = zp.with_name(".data.zip.tmp")
+    with zipfile.ZipFile(zp) as src, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as dst:
+        for info in src.infolist():
+            dst.writestr(info, config_bytes if info.filename == CONFIG_NAME else src.read(info))
+    os.replace(tmp, zp)
+
+
+def cmd_update(args):
+    out = Path(args.out)
+    on_disk = disk_sets(out)
+    wanted = parse_only(args.only) if args.only else set(on_disk)
+    errors = {stt: "không có folder trên disk" for stt in wanted - set(on_disk)}
+    wanted &= set(on_disk)
+    if not wanted:
+        sys.exit("Không có bộ nào để xử lý.")
+
+    sets, details, figma_errors = read_figma_sets(Figma(args.token), wanted)
+    errors.update(figma_errors)
+
+    plan = {}  # stt -> {folder, subject, keywords, color, config}
+    for stt in sorted(wanted):
+        folder = on_disk[stt]
+        if stt not in sets:
+            errors.setdefault(stt, "không thấy bộ trong Figma")
+            continue
+        try:
+            subject, keywords = read_info(details[sets[stt]["info"]["id"]])
+            if subject.lower() != folder.parent.name:
+                raise ValueError(f"subject Figma {subject!r} khác folder {folder.parent.name}")
+            color = focus_label_color(details[sets[stt]["items"]["id"]])
+            config = patched_config(folder / "data.zip", color)
+        except (ValueError, KeyError, zipfile.BadZipFile) as e:
+            errors[stt] = str(e)
+            continue
+        plan[stt] = {"folder": folder, "subject": subject, "keywords": keywords, "color": color, "config": config}
+        print(f"  stt {stt}: {folder.parent.name}/{folder.name} | labelColor {color}"
+              f"{'' if config else ' (giữ nguyên)'} | {len(keywords)} keyword")
+
+    folders = {stt: p["folder"].name for stt, p in plan.items()}
+    if errors:
+        report(folders, errors, set(), "chưa chạy")
+        sys.exit("Có bộ lỗi, dừng trước khi ghi. Xử lý xong rồi chạy lại.")
+    if args.dry_run:
+        report(folders, errors, set(), "dry-run")
+        return
+
+    for p in plan.values():
+        if p["config"]:
+            rewrite_zip(p["folder"] / "data.zip", p["config"])
+    data = write_data_files(out, plan)
+    print(f"Đã ghi {DATA_JSON}, {', '.join(URL_BASES)}")
+    report(folders, errors, set(plan), "chưa chạy")
+    warn_missing_icons(data)
+
+
+# ---------- token / icon ----------
+
+def cmd_token(args):
+    if not args.token:
+        sys.exit(f"Chưa có FIGMA_TOKEN trong {ENV_FILE}")
+    url = f"https://api.figma.com/v1/files/{FILE_KEY}/nodes?ids={PAGE_ID}&depth=1"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"X-Figma-Token": args.token}), timeout=60):
+            pass
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", "replace")
+        try:
+            msg = json.loads(body).get("err") or json.loads(body).get("message") or body
+        except ValueError:
+            msg = body
+        sys.exit(f"Token KHÔNG dùng được (nguồn: {args.token_source}): HTTP {e.code} {msg}")
+    except urllib.error.URLError as e:
+        sys.exit(f"Không kết nối được Figma: {e.reason}")
+    print(f"Token OK (nguồn: {args.token_source}), đọc được file Figma {FILE_KEY}.")
+
+
+def cmd_icon(args):
+    figma = Figma(args.token)
+    variants = {c["name"].removeprefix(ICON_VARIANT_PREFIX).strip(): c["id"]
+                for c in figma.nodes([ICON_SET_ID], depth=1)[ICON_SET_ID].get("children", [])}
+    icon_dir = ROOT / CATEGORY_ICON_DIR
+    if args.list:
+        print(f'Variant của "category control center" ({len(variants)}), [có] = đã có {CATEGORY_ICON_DIR}/ic_cate_<tên>.webp:')
+        for name in sorted(variants, key=str.casefold):
+            has = (icon_dir / icon_file_name(name.lower().replace(" ", "_"))).is_file()
+            print(f"  {'[có]' if has else '[  ]'} {name}")
+        return
+    if not args.id:
+        sys.exit("Thiếu <id> category (tên folder trong control/, vd neon). Xem variant: icon --list")
+    wanted = args.variant or args.id.replace("_", " ").replace("-", " ")
+    name = next((n for n in variants if n.casefold() == wanted.casefold()), None)
+    if name is None:
+        sys.exit(f'Không thấy variant {wanted!r} trong "category control center". Có: '
+                 f"{', '.join(sorted(variants, key=str.casefold))}\n"
+                 "Tên khác id (vd Puple cho purple) -> --variant <tên>. Chưa có -> nhờ designer thêm variant.")
+    dest = icon_dir / icon_file_name(args.id)
+    if dest.exists() and not args.force:
+        sys.exit(f"{dest} đã có, không ghi đè. Ghi đè: thêm --force")
+    url = figma.render([variants[name]], scale=ICON_SCALE, batch=1).get(variants[name])
+    if not url:
+        sys.exit(f"Figma không render được variant {name!r}")
+    icon_dir.mkdir(exist_ok=True)
+    save_webp(url, dest)
+    with Image.open(dest) as im:
+        print(f"Đã ghi {dest} ({im.width}x{im.height}) từ variant {name!r}")
+
+
+def cmd_anim(args):
+    anim = Path(args.anim)
+    if not anim.is_dir():
+        sys.exit(f"Không có thư mục {anim}")
+    stts = {int(d.name): d for d in anim.iterdir() if d.is_dir() and d.name.isdigit()}
+    if not stts:
+        nested = [d for d in anim.iterdir() if d.is_dir() and any(x.name.isdigit() for x in d.iterdir() if x.is_dir())]
+        hint = f" Đang bị lồng thêm 1 cấp ({nested[0].name}/): chuyển các folder <stt> lên thẳng {anim.name}/." if nested else ""
+        sys.exit(f"{anim} không có folder <stt> nào.{hint}")
+    print(f"{anim.name}: {len(stts)} stt, từ {min(stts)} đến {max(stts)}")
+    gaps = sorted(set(range(min(stts), max(stts) + 1)) - set(stts))
+    if gaps:
+        print(f"  Thiếu stt: {', '.join(map(str, gaps))}")
+    wanted = parse_only(args.only) if args.only else set(stts)
+    errors = {stt: "không có folder" for stt in sorted(wanted - set(stts))}
+    for stt in sorted(wanted & set(stts)):
+        missing = [rel for rel in PAGS if not (stts[stt] / rel).is_file()]
+        if missing:
+            errors[stt] = f"thiếu {len(missing)}/{len(PAGS)} .pag, vd {missing[0]}"
+    if errors:
+        print("\nstt | lỗi")
+        for stt, err in errors.items():
+            print(f"{stt} | {err}")
+        sys.exit(f"{len(errors)} stt chưa đủ animation.")
+    print(f"OK: {len(wanted)} stt kiểm tra đủ {len(PAGS)} file .pag.")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("token", help="kiểm tra FIGMA_TOKEN còn đọc được file Figma không").set_defaults(run=cmd_token)
+
+    ico = sub.add_parser("icon", help="export icon category mới vào category_common/")
+    ico.add_argument("id", nargs="?", help="id category = tên folder trong control/ (vd neon)")
+    ico.add_argument("--variant", help="tên variant trong Figma nếu khác id (vd Puple)")
+    ico.add_argument("--force", action="store_true", help="ghi đè icon đã có")
+    ico.add_argument("--list", action="store_true", help="liệt kê variant + icon đã có")
+    ico.set_defaults(run=cmd_icon)
+
+    ani = sub.add_parser("anim", help="kiểm tra Animation Control Center/ sau khi tải lại")
+    ani.add_argument("--anim", default=str(ROOT / "Animation Control Center"))
+    ani.add_argument("--only", help="stt cần kiểm tra, ví dụ 303 hoặc 300-310 (mặc định: tất cả)")
+    ani.set_defaults(run=cmd_anim)
+
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--out", default=str(ROOT / "control"))
+    common.add_argument("--only", help="stt, ví dụ 2 hoặc 1,5-10")
+
+    exp = sub.add_parser("export", parents=[common], help="export bộ mới từ Figma")
+    exp.add_argument("--anim", default=str(ROOT / "Animation Control Center"), help="chứa <stt>/ic_*/*.pag")
+    exp.add_argument("--workers", type=int, default=16)
+    exp.add_argument("--dry-run", action="store_true", help="chỉ in kết quả ghép bộ, không tải ảnh")
+    exp.set_defaults(run=cmd_export)
+
+    upd = sub.add_parser("update", parents=[common], help="cập nhật labelColor + keyword của bộ đã có")
+    upd.add_argument("--dry-run", action="store_true", help="chỉ in kết quả, không ghi gì")
+    upd.set_defaults(run=cmd_update)
+
+    args = ap.parse_args()
+    args.token, args.token_source = load_token()
+    args.run(args)
 
 
 if __name__ == "__main__":
